@@ -55,24 +55,28 @@ class FilterItem(BaseModel):
 # ---------------------------------------------------------------------------
 
 class AuthorCreate(BaseModel):
+    # Обязательна только фамилия.
     last_name: str
-    first_name: str
-    middle_name: str
-    sex: SexEnum
-    birth_date: date
-    biography: str
-    has_children: bool
-    family_status_id: int
-    social_class_ids: List[int]
-    nationality_ids: List[int]
-    religion_ids: List[int]
-    education_ids: List[int]
-    occupation_ids: List[int]
-    political_party_ids: List[int]
-    card_ids: List[int]
-    diary_started_at: date
-    diary_finished_at: date
-    diary_source: str
+    first_name: Optional[str] = None
+    middle_name: Optional[str] = None
+    sex: Optional[SexEnum] = None
+    birth_date: Optional[date] = None
+    death_date: Optional[date] = None
+    biography: Optional[str] = None
+    photo: Optional[str] = None  # data URL (base64)
+    has_children: Optional[bool] = None
+    family_status_id: Optional[int] = None
+    social_class_ids: List[int] = []
+    nationality_ids: List[int] = []
+    religion_ids: List[int] = []
+    education_ids: List[int] = []
+    occupation_ids: List[int] = []
+    political_party_ids: List[int] = []
+    card_ids: List[int] = []
+    diary_started_at: Optional[date] = None
+    diary_finished_at: Optional[date] = None
+    diary_source: Optional[str] = None
+    diary_storage_place: Optional[str] = None
 
 
 # ---------------------------------------------------------------------------
@@ -109,7 +113,9 @@ class AuthorResponse(BaseModel):
     last_name: str
     sex: str
     birth_date: date
+    death_date: Optional[date] = None
     biography: str
+    photo: Optional[str] = None  # data URL (base64)
     has_children: bool
     family_status_id: int
     family_status: Optional[FilterItem] = None
@@ -132,12 +138,15 @@ class AuthorResponse(BaseModel):
 class NoteToPointCreate(BaseModel):
     point_id: int
     description: str
+    # Координаты свидетельства для мест без фиксированной координаты.
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
 
 
 class NoteCreate(BaseModel):
     author_id: int
-    note_type_id: int
-    temporality_id: int
+    note_type_ids: List[int] = []
+    temporality_ids: List[int] = []
     created_at: date
     citation: str
     source: str
@@ -182,13 +191,11 @@ class NoteResponse(BaseModel):
     """extended=true — full note with relations."""
     note_id: int
     diary_id: int
-    note_type_id: int
-    temporality_id: int
     created_at: date
     citation: str
     source: str
-    note_type: Optional[FilterItem] = None
-    temporality: Optional[FilterItem] = None
+    note_types: List[FilterItem] = []
+    temporalities: List[FilterItem] = []
     tags: List[FilterItem] = []
     first_name: str = ""
     middle_name: Optional[str] = None
@@ -200,13 +207,11 @@ class NoteDetailed(BaseModel):
     """GET /notes/detailed/{id} — note with full author and point details."""
     note_id: int
     diary_id: int
-    note_type_id: int
-    temporality_id: int
     created_at: date
     citation: str
     source: str
-    note_type: Optional[FilterItem] = None
-    temporality: Optional[FilterItem] = None
+    note_types: List[FilterItem] = []
+    temporalities: List[FilterItem] = []
     tags: List[FilterItem] = []
     points: List[PointInNote] = []
     # Author fields (joined from Author model)
@@ -228,10 +233,10 @@ class NoteDetailed(BaseModel):
 # ---------------------------------------------------------------------------
 
 class PointCreate(BaseModel):
-    rayon_id: int
-    street: str
-    building: str
-    latitude: float
+    rayon_id: Optional[int] = None
+    street: str = ""
+    building: str = ""
+    latitude: Optional[float] = None
     longitude: Optional[float] = None
     point_type_id: int
     point_subtype_id: Optional[int] = None
@@ -258,6 +263,14 @@ class PointShort(BaseModel):
 
 
 class CoordinateItem(BaseModel):
+    latitude: float
+    longitude: float
+
+
+class NoteCoordinateItem(BaseModel):
+    """Координата конкретного свидетельства (для мест без фиксированной
+    координаты). note_id позволяет открыть именно эту цитату по клику."""
+    note_id: int
     latitude: float
     longitude: float
 
@@ -298,7 +311,7 @@ class PointResponse(BaseModel):
     """extended=true — full point with all relations."""
     point_id: int
     name: str
-    rayon_id: int
+    rayon_id: Optional[int] = None
     street: str
     building: str
     point_type_id: int
@@ -310,6 +323,9 @@ class PointResponse(BaseModel):
     point_subtype: Optional[PointSubTypeItem] = None
     point_subsubtype: Optional[PointSubSubTypeItem] = None
     point_coordinates: List[CoordinateItem] = []
+    # Координаты свидетельств для мест без фиксированной координаты
+    # (из note_to_point). Для мест с фиксированной координатой — пусто.
+    note_coordinates: List[NoteCoordinateItem] = []
 
 
 # ---------------------------------------------------------------------------

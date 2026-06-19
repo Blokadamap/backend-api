@@ -31,7 +31,7 @@ async def _fetch_get(
     except httpx.RequestError as exc:
         return {"error": str(exc)}, 503
     except httpx.HTTPStatusError as exc:
-        return {"error": str(exc)}, exc.response.status_code
+        return _upstream_detail(exc), exc.response.status_code
 
 
 async def proxy_post(
@@ -61,7 +61,7 @@ async def _fetch_post(
     except httpx.RequestError as exc:
         return {"error": str(exc)}, 503
     except httpx.HTTPStatusError as exc:
-        return {"error": str(exc)}, exc.response.status_code
+        return _upstream_detail(exc), exc.response.status_code
 
 
 async def proxy_patch(
@@ -78,7 +78,20 @@ async def proxy_patch(
     except httpx.RequestError as exc:
         raise HTTPException(status_code=503, detail={"error": str(exc)})
     except httpx.HTTPStatusError as exc:
-        raise HTTPException(status_code=exc.response.status_code, detail={"error": str(exc)})
+        raise HTTPException(status_code=exc.response.status_code, detail=_upstream_detail(exc))
+
+
+def _upstream_detail(exc: httpx.HTTPStatusError) -> Any:
+    """Достаём осмысленное сообщение из ответа database-core, чтобы
+    проброс ошибки (например, 409 «у автора есть свидетельства») доходил
+    до клиента, а не превращался в общий текст httpx."""
+    try:
+        body = exc.response.json()
+    except Exception:
+        return {"error": exc.response.text or str(exc)}
+    if isinstance(body, dict) and "detail" in body:
+        return body["detail"]
+    return body
 
 
 async def proxy_delete(
@@ -94,4 +107,4 @@ async def proxy_delete(
     except httpx.RequestError as exc:
         raise HTTPException(status_code=503, detail={"error": str(exc)})
     except httpx.HTTPStatusError as exc:
-        raise HTTPException(status_code=exc.response.status_code, detail={"error": str(exc)})
+        raise HTTPException(status_code=exc.response.status_code, detail=_upstream_detail(exc))

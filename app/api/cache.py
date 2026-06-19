@@ -39,3 +39,11 @@ async def cached_proxy_get(
     ttl_seconds = int(os.getenv("CACHE_TTL_SECONDS", ttl))
     cache[url_path] = {"data": data, "ts": now}
     return data
+
+
+def invalidate_cache(cache: dict[str, dict[str, Any]], *url_paths: str) -> None:
+    """Сбрасывает закэшированные ответы по указанным путям (например,
+    'notes/filters' после изменения списка тегов), чтобы список обновился
+    сразу, а не через TTL."""
+    for path in url_paths:
+        cache.pop(path, None)

@@ -3,8 +3,8 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Request
 
 from app.api.cache import cached_proxy_get
-from app.api.proxy import proxy_get, proxy_post
-from app.auth import admin_required
+from app.api.proxy import proxy_delete, proxy_get, proxy_patch, proxy_post
+from app.auth import admin_required, superadmin_required
 from app.schemas import (
     CoordinatesCreate,
     PointCoordinatesResponse,
@@ -57,6 +57,22 @@ async def create_point(body: PointCreate, request: Request):
         "points/",
         body.model_dump(mode="json"),
     )
+
+
+@router.patch("/{point_id}", dependencies=[Depends(superadmin_required)])
+async def update_point(point_id: int, body: PointCreate, request: Request):
+    """Update an existing point. Superadmin only."""
+    return await proxy_patch(
+        request.app.state.db_client,
+        f"points/{point_id}",
+        body.model_dump(mode="json"),
+    )
+
+
+@router.delete("/{point_id}", status_code=204, dependencies=[Depends(superadmin_required)])
+async def delete_point(point_id: int, request: Request):
+    """Delete a point (blocked if notes reference it). Superadmin only."""
+    await proxy_delete(request.app.state.db_client, f"points/{point_id}")
 
 
 # Point taxonomy creation — admin only

@@ -1,10 +1,11 @@
+from datetime import date
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Request
 
 from app.api.cache import cached_proxy_get
-from app.api.proxy import proxy_get, proxy_post
-from app.auth import admin_required
+from app.api.proxy import proxy_delete, proxy_get, proxy_patch, proxy_post
+from app.auth import admin_required, superadmin_required
 from app.schemas import AuthorCreate, AuthorFilters, AuthorResponse, SexEnum
 
 router = APIRouter(prefix="/authors", tags=["authors"])
@@ -16,6 +17,8 @@ async def list_authors(
     search: Optional[str] = None,
     sex: Optional[SexEnum] = None,
     has_children: Optional[bool] = None,
+    birth_date_from: Optional[date] = None,
+    birth_date_to: Optional[date] = None,
     family_status_ids: Optional[str] = None,
     social_class_ids: Optional[str] = None,
     nationality_ids: Optional[str] = None,
@@ -32,6 +35,10 @@ async def list_authors(
         params["sex"] = sex.value
     if has_children is not None:
         params["has_children"] = str(has_children).lower()
+    if birth_date_from:
+        params["birth_date_from"] = birth_date_from.isoformat()
+    if birth_date_to:
+        params["birth_date_to"] = birth_date_to.isoformat()
     for key, value in (
         ("family_status_ids", family_status_ids),
         ("social_class_ids", social_class_ids),
@@ -70,3 +77,19 @@ async def create_author(body: AuthorCreate, request: Request):
         "authors/",
         body.model_dump(mode="json"),
     )
+
+
+@router.patch("/{author_id}", dependencies=[Depends(superadmin_required)])
+async def update_author(author_id: int, body: AuthorCreate, request: Request):
+    """Update an existing author. Superadmin only."""
+    return await proxy_patch(
+        request.app.state.db_client,
+        f"authors/{author_id}",
+        body.model_dump(mode="json"),
+    )
+
+
+@router.delete("/{author_id}", status_code=204, dependencies=[Depends(superadmin_required)])
+async def delete_author(author_id: int, request: Request):
+    """Delete an author (blocked if they have notes). Superadmin only."""
+    await proxy_delete(request.app.state.db_client, f"authors/{author_id}")

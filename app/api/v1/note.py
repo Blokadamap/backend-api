@@ -3,9 +3,9 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, Request
 
-from app.api.cache import cached_proxy_get
-from app.api.proxy import proxy_get, proxy_post
-from app.auth import admin_required
+from app.api.cache import cached_proxy_get, invalidate_cache
+from app.api.proxy import proxy_delete, proxy_get, proxy_patch, proxy_post
+from app.auth import admin_required, superadmin_required
 from app.schemas import NoteCreate, NoteDetailed, NoteFilters, NoteResponse, TagCreate
 
 router = APIRouter(prefix="/notes", tags=["notes"])
@@ -54,11 +54,22 @@ async def list_notes(
 @router.post("/tags", status_code=201, dependencies=[Depends(admin_required)])
 async def create_tag(body: TagCreate, request: Request):
     """Create a new tag."""
-    return await proxy_post(
+    result = await proxy_post(
         request.app.state.db_client,
         "notes/tags/",
         body.model_dump(mode="json"),
     )
+    # Сбрасываем кэш фильтров, чтобы новый тег сразу появился в списке.
+    invalidate_cache(request.app.state.filter_cache, "notes/filters")
+    return result
+
+
+@router.delete("/tags/{tag_id}", status_code=204, dependencies=[Depends(superadmin_required)])
+async def delete_tag(tag_id: int, request: Request):
+    """Delete a tag. Blocked (409) if it is still used by notes. Superadmin only."""
+    await proxy_delete(request.app.state.db_client, f"notes/tags/{tag_id}")
+    # Сбрасываем кэш фильтров, чтобы удалённый тег сразу исчез из списка.
+    invalidate_cache(request.app.state.filter_cache, "notes/filters")
 
 
 @router.get("/detailed/{note_id}", response_model=NoteDetailed)
@@ -75,6 +86,13 @@ async def notes_by_point(point_id: int, request: Request):
         f"points/{point_id}/notes",
         params={"extended": "true"},
     )
+
+
+@router.get("/{note_id}/edit")
+async def get_note_for_edit(note_id: int, request: Request):
+    """Get a note in the exact shape needed to prefill the edit form
+    (author_id, tag_ids, note_to_points with descriptions/coords)."""
+    return await proxy_get(request.app.state.db_client, f"notes/{note_id}/edit")
 
 
 @router.get("/{note_id}", response_model=NoteResponse)
@@ -95,3 +113,19 @@ async def create_note(body: NoteCreate, request: Request):
         "notes/",
         body.model_dump(mode="json"),
     )
+
+
+@router.patch("/{note_id}", dependencies=[Depends(superadmin_required)])
+async def update_note(note_id: int, body: NoteCreate, request: Request):
+    """Update an existing note. Superadmin only."""
+    return await proxy_patch(
+        request.app.state.db_client,
+        f"notes/{note_id}",
+        body.model_dump(mode="json"),
+    )
+
+
+@router.delete("/{note_id}", status_code=204, dependencies=[Depends(superadmin_required)])
+async def delete_note(note_id: int, request: Request):
+    """Delete a note and its tag/point links. Superadmin only."""
+    await proxy_delete(request.app.state.db_client, f"notes/{note_id}")
