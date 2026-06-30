@@ -152,6 +152,13 @@ class NoteCreate(BaseModel):
     source: str
     tag_ids: List[int]
     note_to_points: List[NoteToPointCreate]
+    # Новые необязательные графы (defaults делают схему обратносовместимой).
+    localization_accuracy: Optional[str] = None
+    place_type: Optional[str] = None
+    organization_ids: List[int] = []
+    city_name_ids: List[int] = []
+    geo_name_ids: List[int] = []
+    personality_ids: List[int] = []
 
 
 class TagCreate(BaseModel):
@@ -177,6 +184,13 @@ class NoteFilters(BaseModel):
     tags: List[FilterItem]
     note_types: List[FilterItem]
     temporalities: List[FilterItem]
+    # Новые справочники. organizations/city_names/geo_names выводятся в фильтры
+    # карты; personalities — только для выбора в админке (в фильтры не идут).
+    # Defaults = [] для обратной совместимости со старым database-core.
+    organizations: List[FilterItem] = []
+    city_names: List[FilterItem] = []
+    geo_names: List[FilterItem] = []
+    personalities: List[FilterItem] = []
 
 
 class PointInNote(BaseModel):
