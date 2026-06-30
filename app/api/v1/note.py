@@ -6,7 +6,14 @@ from fastapi import APIRouter, Depends, Request
 from app.api.cache import cached_proxy_get, invalidate_cache
 from app.api.proxy import proxy_delete, proxy_get, proxy_patch, proxy_post
 from app.auth import admin_required, superadmin_required
-from app.schemas import NoteCreate, NoteDetailed, NoteFilters, NoteResponse, TagCreate
+from app.schemas import (
+    NamedCreate,
+    NoteCreate,
+    NoteDetailed,
+    NoteFilters,
+    NoteResponse,
+    TagCreate,
+)
 
 router = APIRouter(prefix="/notes", tags=["notes"])
 
@@ -26,6 +33,9 @@ async def list_notes(
     diary_ids: Optional[str] = None,
     author_ids: Optional[str] = None,
     tag_ids: Optional[str] = None,
+    organization_ids: Optional[str] = None,
+    city_name_ids: Optional[str] = None,
+    geo_name_ids: Optional[str] = None,
     point_ids: Optional[str] = None,
     date_from: Optional[date] = None,
     date_to: Optional[date] = None,
@@ -40,6 +50,9 @@ async def list_notes(
         ("diary_ids", diary_ids),
         ("author_ids", author_ids),
         ("tag_ids", tag_ids),
+        ("organization_ids", organization_ids),
+        ("city_name_ids", city_name_ids),
+        ("geo_name_ids", geo_name_ids),
         ("point_ids", point_ids),
     ):
         if value:
@@ -70,6 +83,44 @@ async def delete_tag(tag_id: int, request: Request):
     await proxy_delete(request.app.state.db_client, f"notes/tags/{tag_id}")
     # Сбрасываем кэш фильтров, чтобы удалённый тег сразу исчез из списка.
     invalidate_cache(request.app.state.filter_cache, "notes/filters")
+
+
+# Новые тегоподобные справочники свидетельства — create/delete полностью
+# аналогичны тегам (с тем же сбросом кэша фильтров). Регистрируем циклом,
+# чтобы не дублировать код. Удаление блокируется (409), если значение
+# используется хотя бы одним свидетельством (проверка в database-core).
+_NOTE_TAXONOMY_PREFIXES = ("organizations", "city-names", "geo-names", "personalities")
+
+
+def _register_note_taxonomy(prefix: str) -> None:
+    @router.post(
+        f"/{prefix}",
+        status_code=201,
+        name=f"create_{prefix}",
+        dependencies=[Depends(admin_required)],
+    )
+    async def create_item(body: NamedCreate, request: Request):
+        result = await proxy_post(
+            request.app.state.db_client,
+            f"notes/{prefix}/",
+            body.model_dump(mode="json"),
+        )
+        invalidate_cache(request.app.state.filter_cache, "notes/filters")
+        return result
+
+    @router.delete(
+        f"/{prefix}/{{item_id}}",
+        status_code=204,
+        name=f"delete_{prefix}",
+        dependencies=[Depends(superadmin_required)],
+    )
+    async def delete_item(item_id: int, request: Request):
+        await proxy_delete(request.app.state.db_client, f"notes/{prefix}/{item_id}")
+        invalidate_cache(request.app.state.filter_cache, "notes/filters")
+
+
+for _prefix in _NOTE_TAXONOMY_PREFIXES:
+    _register_note_taxonomy(_prefix)
 
 
 @router.get("/detailed/{note_id}", response_model=NoteDetailed)
